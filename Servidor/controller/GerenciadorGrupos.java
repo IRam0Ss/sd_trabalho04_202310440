@@ -73,6 +73,8 @@ public class GerenciadorGrupos implements Serializable {
     this.bloqueios = new HashMap<>();
     this.mensagens = new HashMap<>();
     this.requisicoesProcessadas = new LinkedHashMap<String, Resultado>(MAX_CACHE_REQUISICOES, 0.75f, true) {
+      private static final long serialVersionUID = 1L;
+
       @Override
       protected boolean removeEldestEntry(Map.Entry<String, Resultado> eldest) {
         return size() > MAX_CACHE_REQUISICOES;

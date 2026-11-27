@@ -54,6 +54,8 @@ public class NoCluster implements CanalCluster.ReceptorMensagemCluster {
   private volatile long ultimoPedidoSyncMs = 0L;
   private final Set<String> eventosQuedaProcessados = Collections.synchronizedSet(
       Collections.newSetFromMap(new LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
           return size() > 512;
