@@ -115,7 +115,12 @@ public class NoP2P {
   // UTILITARIOS ESTATICOS: PORTA LIVRE, IP LOCAL E DISCOVERY UDP P2P
   // =========================================================================
 
-  /** Aloca a primeira porta livre a partir de {@code portaBase} disponivel em TCP e UDP. */
+  /**
+   * Aloca a primeira porta livre a partir de {@code portaBase} disponivel em TCP e UDP.
+   *
+   * @param portaBase Porta inicial sugerida para a busca.
+   * @return Numero da porta livre alocada.
+   */
   public static int alocarPortaLivre(int portaBase) {
     for (int p = portaBase; p < portaBase + 500; p++) {
       if (isPortaTcpUdpLivre(p)) {
@@ -143,31 +148,53 @@ public class NoP2P {
     }
   }
 
-  /** Retorna o IP IPv4 real da interface fisica ativa (ou 127.0.0.1 em ambiente offline). */
+  /**
+   * Retorna o IP IPv4 real da interface fisica ativa (Wi-Fi / Ethernet),
+   * ignorando adaptadores virtuais (Docker, WSL, Hyper-V, VirtualBox, VMware, VPN)
+   * sempre que houver uma interface fisica disponivel. Fallback: 127.0.0.1.
+   *
+   * @return Endereco IPv4 local da rede LAN ou {@code 127.0.0.1} como fallback.
+   */
   public static String obterIpLocalLAN() {
-    String melhor = null;
+    String melhorIp = null;
+    int melhorPontos = -1;
     try {
       Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
       while (ifaces != null && ifaces.hasMoreElements()) {
         NetworkInterface ni = ifaces.nextElement();
         if (ni.isLoopback() || !ni.isUp() || ni.isVirtual()) continue;
-        String nome = ni.getName() != null ? ni.getName().toLowerCase() : "";
-        if (nome.startsWith("docker") || nome.startsWith("veth") || nome.startsWith("vbox") || nome.startsWith("vmnet")) {
-          continue;
-        }
-        Enumeration<InetAddress> addrs = ni.getInetAddresses();
-        while (addrs.hasMoreElements()) {
-          InetAddress a = addrs.nextElement();
-          if (a instanceof Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
-            melhor = a.getHostAddress();
-            break;
+        String nome = (ni.getName() != null ? ni.getName() : "").toLowerCase();
+        String desc = (ni.getDisplayName() != null ? ni.getDisplayName() : "").toLowerCase();
+        boolean virtual = nome.startsWith("docker") || nome.startsWith("br-") || nome.startsWith("veth")
+            || nome.startsWith("virbr") || nome.startsWith("vbox") || nome.startsWith("vmnet")
+            || nome.startsWith("tun") || nome.startsWith("tap") || nome.startsWith("wg")
+            || desc.contains("virtual") || desc.contains("vmware") || desc.contains("vbox")
+            || desc.contains("hyper-v") || desc.contains("vethernet") || desc.contains("wsl")
+            || desc.contains("docker") || desc.contains("loopback") || desc.contains("tailscale")
+            || desc.contains("zerotier") || desc.contains("radmin") || desc.contains("hamachi")
+            || desc.contains("bluetooth");
+
+        for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+          InetAddress a = ia.getAddress();
+          if (!(a instanceof Inet4Address) || a.isLoopbackAddress() || a.isLinkLocalAddress()) continue;
+
+          int pontos = virtual ? 1 : 20;
+          if (ia.getBroadcast() != null) pontos += 5;
+          if (a.isSiteLocalAddress()) pontos += 6;
+          if (desc.contains("wi-fi") || desc.contains("wifi") || desc.contains("wireless")
+              || desc.contains("ethernet") || nome.startsWith("wl") || nome.startsWith("eth") || nome.startsWith("en")) {
+            pontos += 10;
+          }
+
+          if (pontos > melhorPontos) {
+            melhorPontos = pontos;
+            melhorIp = a.getHostAddress();
           }
         }
-        if (melhor != null) break;
       }
     } catch (Exception ignored) {
     }
-    return (melhor != null) ? melhor : "127.0.0.1";
+    return (melhorIp != null) ? melhorIp : "127.0.0.1";
   }
 
   private static List<InetAddress> coletarBroadcasts() {
@@ -272,6 +299,8 @@ public class NoP2P {
    * executa o bootstrap (validacao de nome unico + snapshot + anuncio PEER_ENTROU); caso contrario,
    * inicia uma nova rede P2P com este peer como primeiro membro.
    *
+   * @param ipBootstrap Endereco IP de um peer ja conectado, ou {@code null}/vazio para iniciar nova rede.
+   * @param portaBootstrap Porta TCP do peer de bootstrap, ou {@code <= 0} para iniciar nova rede.
    * @return {@code null} em caso de sucesso, ou mensagem de erro caso a entrada seja recusada/falhe.
    */
   public String iniciar(String ipBootstrap, int portaBootstrap) {
@@ -345,6 +374,19 @@ public class NoP2P {
       }
 
       if (resp.getSnapshot() != null) {
+        // Defesa em profundidade: se o peer de bootstrap ainda tinha 127.0.0.1 no snapshot,
+        // corrige para o IP real usado na conexao TCP para nunca enviar pacotes para localhost errado.
+        if (!"127.0.0.1".equals(ipBootstrap) && !"localhost".equalsIgnoreCase(ipBootstrap)
+            && resp.getRemetente() != null) {
+          MembroInfo infoBoot = resp.getSnapshot().buscarPeer(resp.getRemetente());
+          if (infoBoot != null && ("127.0.0.1".equals(infoBoot.getIp()) || "0.0.0.0".equals(infoBoot.getIp()))) {
+            infoBoot.setIp(ipBootstrap);
+            resp.getSnapshot().registrarPeer(infoBoot);
+            for (String g : resp.getSnapshot().listarGruposDoUsuario(infoBoot.getNome())) {
+              resp.getSnapshot().entrarGrupo(g, infoBoot);
+            }
+          }
+        }
         estrutura.instalarSnapshot(resp.getSnapshot());
       }
       estrutura.registrarPeer(eu);
@@ -441,6 +483,9 @@ public class NoP2P {
   /**
    * Envia mensagem para todos os membros de um grupo diretamente via UDP (sem intermediarios).
    *
+   * @param nomeGrupo Nome do grupo destinatario.
+   * @param texto Conteudo textual da mensagem.
+   * @param isVU {@code true} se a mensagem for de visualizacao unica (VU).
    * @return UUID da mensagem enviada.
    */
   public String enviarMensagemGrupo(String nomeGrupo, String texto, boolean isVU) {
@@ -480,6 +525,9 @@ public class NoP2P {
   /**
    * Envia mensagem privada diretamente via UDP para o peer destinatario.
    *
+   * @param nomeDestino Nome do peer destinatario.
+   * @param texto Conteudo textual da mensagem.
+   * @param isVU {@code true} se a mensagem for de visualizacao unica (VU).
    * @return UUID da mensagem enviada.
    */
   public String enviarMensagemPrivada(String nomeDestino, String texto, boolean isVU) {
@@ -502,7 +550,13 @@ public class NoP2P {
     return msg.getIdMensagem();
   }
 
-  /** Envia recibo CONFIRM (Status 3 = Lido) diretamente via UDP ao autor original da mensagem. */
+  /**
+   * Envia recibo CONFIRM (Status 3 = Lido) diretamente via UDP ao autor original da mensagem.
+   *
+   * @param idMensagem UUID da mensagem lida.
+   * @param nomeAutor Nome do peer autor original da mensagem.
+   * @param escopo Escopo da conversa (nome do grupo ou do destinatario privado).
+   */
   public void enviarConfirmLeitura(String idMensagem, String nomeAutor, String escopo) {
     if (idMensagem == null || nomeAutor == null) return;
     MembroInfo autor = estrutura.buscarPeer(nomeAutor);

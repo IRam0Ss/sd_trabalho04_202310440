@@ -516,9 +516,7 @@ public class ClienteGUI extends Application implements PeerListener {
       }
 
       int minhaPorta = NoP2P.alocarPortaLivre(NoP2P.PORTA_BASE_PEER);
-      String meuIp = (ipBootstrap == null || "127.0.0.1".equals(ipBootstrap) || "localhost".equalsIgnoreCase(ipBootstrap))
-          ? "127.0.0.1"
-          : NoP2P.obterIpLocalLAN();
+      String meuIp = NoP2P.obterIpLocalLAN();
 
       NoP2P novoNo = new NoP2P(nome, meuIp, minhaPorta);
       novoNo.setListener(this);

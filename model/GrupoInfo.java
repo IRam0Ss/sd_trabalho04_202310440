@@ -32,7 +32,12 @@ public class GrupoInfo implements Serializable {
     return nomeGrupo;
   }
 
-  /** Adiciona membro ao grupo de forma idempotente (nao duplica se ja existir). */
+  /**
+   * Adiciona membro ao grupo de forma idempotente (nao duplica se ja existir).
+   *
+   * @param membro Informacoes de contato do membro a ser adicionado.
+   * @return {@code true} se o membro ainda nao fazia parte do grupo.
+   */
   public boolean adicionarMembro(MembroInfo membro) {
     if (membro == null || membro.getNome().isEmpty()) return false;
     String k = MembroInfo.normalizar(membro.getNome());

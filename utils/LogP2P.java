@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter;
 /**
  * Formata e separa visualmente todos os eventos do peer no terminal:
  * <pre>
- * [14:50:12.345] [marlos @ :5001] [TCP-TX]    CRIAR_GRUPO 'sd' -> marta (127.0.0.1:5002) | ACK OK (3 ms)
+ * [14:50:12.345] [marlos @ :5001] [TCP-TX]    CRIAR_GRUPO 'sd' -&gt; marta (127.0.0.1:5002) | ACK OK (3 ms)
  * </pre>
  * As cores ANSI podem ser desativadas passando {@code -Dcores=false}.
  */
@@ -41,7 +41,12 @@ public final class LogP2P {
   private LogP2P() {
   }
 
-  /** Define a identidade exibida em todas as linhas de log deste processo. */
+  /**
+   * Define a identidade exibida em todas as linhas de log deste processo.
+   *
+   * @param nome Nome do peer local.
+   * @param porta Porta TCP/UDP do peer local.
+   */
   public static void definirPeer(String nome, int porta) {
     if (nome != null && !nome.trim().isEmpty()) {
       identidadePeer = nome.trim() + " @ :" + porta;

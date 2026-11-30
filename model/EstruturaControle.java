@@ -43,18 +43,31 @@ public class EstruturaControle implements Serializable {
     return (m != null) ? m.copiar() : null;
   }
 
-  /** Registra ou atualiza um peer na tabela global (idempotente). */
+  /**
+   * Registra ou atualiza um peer na tabela global (idempotente).
+   *
+   * @param info Informacoes de contato do peer (nome, IP e porta).
+   * @return {@code true} se o peer ainda nao estava registrado.
+   */
   public synchronized boolean registrarPeer(MembroInfo info) {
-    if (info == null || info.getNome().isEmpty()) return false;
+    if (info == null || info.getNome().isEmpty())
+      return false;
     String k = MembroInfo.normalizar(info.getNome());
     boolean novo = !peersAtivos.containsKey(k);
     peersAtivos.put(k, info.copiar());
     return novo;
   }
 
-  /** Remove um peer da rede e de todos os grupos (removendo grupos que ficarem vazios). */
+  /**
+   * Remove um peer da rede e de todos os grupos (removendo grupos que ficarem
+   * vazios).
+   *
+   * @param nomePeer Nome do peer a ser removido.
+   * @return {@code true} se houve alguma alteracao na estrutura local.
+   */
   public synchronized boolean removerPeer(String nomePeer) {
-    if (nomePeer == null || nomePeer.trim().isEmpty()) return false;
+    if (nomePeer == null || nomePeer.trim().isEmpty())
+      return false;
     String k = MembroInfo.normalizar(nomePeer);
     boolean removido = (peersAtivos.remove(k) != null);
 
@@ -73,9 +86,18 @@ public class EstruturaControle implements Serializable {
     return removido;
   }
 
-  /** Cria um grupo (se nao existir) e adiciona o criador como membro (idempotente). */
+  /**
+   * Cria um grupo (se nao existir) e adiciona o criador como membro
+   * (idempotente).
+   *
+   * @param nomeGrupo Nome do grupo a ser criado.
+   * @param criador   Informacoes de contato do peer criador.
+   * @return {@code true} se o grupo foi criado agora; {@code false} se ja
+   *         existia.
+   */
   public synchronized boolean criarGrupo(String nomeGrupo, MembroInfo criador) {
-    if (nomeGrupo == null || nomeGrupo.trim().isEmpty() || criador == null) return false;
+    if (nomeGrupo == null || nomeGrupo.trim().isEmpty() || criador == null)
+      return false;
     registrarPeer(criador);
     String gKey = MembroInfo.normalizar(nomeGrupo);
     GrupoInfo g = grupos.get(gKey);
@@ -89,21 +111,37 @@ public class EstruturaControle implements Serializable {
     return criadoAgora;
   }
 
-  /** Adiciona um membro a um grupo (cria o grupo se nao existir; idempotente). */
+  /**
+   * Adiciona um membro a um grupo (cria o grupo se nao existir; idempotente).
+   *
+   * @param nomeGrupo Nome do grupo de destino.
+   * @param membro    Informacoes de contato do peer que esta entrando.
+   * @return {@code true} se o membro foi adicionado agora; {@code false} se ja
+   *         pertencia ao grupo.
+   */
   public synchronized boolean entrarGrupo(String nomeGrupo, MembroInfo membro) {
-    if (nomeGrupo == null || nomeGrupo.trim().isEmpty() || membro == null) return false;
+    if (nomeGrupo == null || nomeGrupo.trim().isEmpty() || membro == null)
+      return false;
     registrarPeer(membro);
     String gKey = MembroInfo.normalizar(nomeGrupo);
     GrupoInfo g = grupos.computeIfAbsent(gKey, k -> new GrupoInfo(nomeGrupo.trim()));
     return g.adicionarMembro(membro);
   }
 
-  /** Remove um membro de um grupo; se o grupo ficar vazio, exclui o grupo. */
+  /**
+   * Remove um membro de um grupo; se o grupo ficar vazio, exclui o grupo.
+   *
+   * @param nomeGrupo  Nome do grupo.
+   * @param nomeMembro Nome do membro a ser removido.
+   * @return {@code true} se o membro foi removido do grupo.
+   */
   public synchronized boolean sairGrupo(String nomeGrupo, String nomeMembro) {
-    if (nomeGrupo == null || nomeMembro == null) return false;
+    if (nomeGrupo == null || nomeMembro == null)
+      return false;
     String gKey = MembroInfo.normalizar(nomeGrupo);
     GrupoInfo g = grupos.get(gKey);
-    if (g == null) return false;
+    if (g == null)
+      return false;
     boolean saiu = g.removerMembro(nomeMembro);
     if (g.isVazio()) {
       grupos.remove(gKey);
@@ -160,7 +198,8 @@ public class EstruturaControle implements Serializable {
   public synchronized void bloquear(String origem, String alvo) {
     String o = MembroInfo.normalizar(origem);
     String a = MembroInfo.normalizar(alvo);
-    if (o.isEmpty() || a.isEmpty() || o.equals(a)) return;
+    if (o.isEmpty() || a.isEmpty() || o.equals(a))
+      return;
     bloqueios.computeIfAbsent(o, k -> new HashSet<>()).add(a);
   }
 
@@ -202,7 +241,8 @@ public class EstruturaControle implements Serializable {
     this.peersAtivos.clear();
     this.grupos.clear();
     this.bloqueios.clear();
-    if (snap == null) return;
+    if (snap == null)
+      return;
 
     for (Map.Entry<String, MembroInfo> e : snap.peersAtivos.entrySet()) {
       this.peersAtivos.put(e.getKey(), e.getValue().copiar());
@@ -218,6 +258,8 @@ public class EstruturaControle implements Serializable {
   /**
    * Hash CRC32 canonico e ordenado sobre toda a estrutura de controle.
    * Comprova que todas as replicas nos peers estao 100% identicas.
+   *
+   * @return Valor numerico CRC32 representando o estado atual da estrutura.
    */
   public synchronized long calcularHashCRC32() {
     CRC32 crc = new CRC32();
@@ -259,7 +301,8 @@ public class EstruturaControle implements Serializable {
 
   public synchronized String formatarRelatorio(MembroInfo eu) {
     StringBuilder sb = new StringBuilder();
-    sb.append("Peer Local : ").append(eu.getNome()).append(" (").append(eu.getIp()).append(":").append(eu.getPorta()).append(")\n");
+    sb.append("Peer Local : ").append(eu.getNome()).append(" (").append(eu.getIp()).append(":").append(eu.getPorta())
+        .append(")\n");
     sb.append(String.format("Hash CRC32 : 0x%08X  (deve ser IGUAL em todos os peers)%n", calcularHashCRC32()));
     sb.append("-------------------------------------------------------------\n");
 
